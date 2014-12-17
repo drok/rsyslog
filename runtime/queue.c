@@ -770,6 +770,12 @@ static rsRetVal qAddDisk(qqueue_t *pThis, void* pUsr)
 
 	ASSERT(pThis != NULL);
 
+        if (pThis->tVars.disk.pReadDel != NULL && pThis->tVars.disk.pWrite != NULL &&
+            pThis->tVars.disk.pReadDel->iCurrFNum == pThis->tVars.disk.pWrite->iCurrFNum) {
+            /* Cancel the delete on close flag if any, as new data is added */
+            strm.SetbDeleteOnClose(pThis->tVars.disk.pReadDel, 0);
+         }
+
 	CHKiRet(strm.SetWCntr(pThis->tVars.disk.pWrite, &nWriteCount));
 	CHKiRet((objSerialize(pUsr))(pUsr, pThis->tVars.disk.pWrite));
 	CHKiRet(strm.Flush(pThis->tVars.disk.pWrite));
@@ -1339,6 +1345,15 @@ DoDeleteBatchFromQStore(qqueue_t *pThis, int nElem)
 	for(i = 0 ; i < nElem ; ++i) {
 		pThis->qDel(pThis);
 	}
+        if (pThis->tVars.disk.pReadDel != NULL) {
+          /* if using disk and the Delete pointer is caught up to the read pointer
+           * mark it for delete on close.
+           * Otherwise, mark it for keep on close.
+           */
+            strm.SetbDeleteOnClose(pThis->tVars.disk.pReadDel,
+              pThis->tVars.disk.pReadDel->iCurrFNum == pThis->tVars.disk.pReadDeq->iCurrFNum &&
+              pThis->tVars.disk.pReadDel->iCurrOffs == pThis->tVars.disk.pReadDeq->iCurrOffs);
+         }
 
 	/* iQueueSize is not decremented by qDel(), so we need to do it ourselves */
 	ATOMIC_SUB(&pThis->iQueueSize, nElem, &pThis->mutQueueSize);

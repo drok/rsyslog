@@ -509,10 +509,10 @@ strmReadBuf(strm_t *pThis)
 		else { /* good read */
 			pThis->iBufPtrMax = iLenRead;
 			bRun = 0;	/* exit loop */
-		DBGOPRINT((obj_t*) pThis, "check if file %d read to its max size (%lld >= %lld), closing\n", pThis->fd,
-                         pThis->iCurrOffs, pThis->iMaxFileSize);
-                        if(pThis->iCurrOffs >= pThis->iMaxFileSize) {
-                          CHKiRet(strmHandleEOF(pThis));
+                        if(pThis->iMaxFileSize) {
+                                if(pThis->iCurrOffs >= pThis->iMaxFileSize) {
+                                  CHKiRet(strmHandleEOF(pThis));
+                                 }
                          }
 		}
 	}
