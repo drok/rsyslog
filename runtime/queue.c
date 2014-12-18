@@ -1943,7 +1943,12 @@ qqueueStart(qqueue_t *pThis) /* this is the ConstructionFinalizer */
 	 * the case when a disk queue has been loaded. If we did not start it here, it would never start.
 	 */
 	qqueueAdviseMaxWorkers(pThis);
-	pThis->bQueueStarted = 1;
+        /* If it is disk assisted, it will be marked started after
+         * persistence spool is read in, when and if the disk-spool is not
+         * overflowing.
+         */
+	if(!pThis->bIsDA)
+          pThis->bQueueStarted = 1;
 
 	/* support statistics gathering */
 	qName = obj.GetName((obj_t*)pThis);
@@ -2255,6 +2260,23 @@ finalize_it:
 	RETiRet;
 }
 
+/* DA queues are not marked as started until their persisted data is loaded in
+ * If on a previous shutdown, flushing the memory queue caused the persisted
+ * spool to be larger than the allocated disk space, the memory part of the queue
+ * will not accept new messages until the disk part's usage falls below
+ * the DiskMax.
+ * This fn is called from within DA, only if b
+ */
+static inline sbool
+isDAQueueStillOverflowing(qqueue_t *pThis)
+{
+  if (pThis->pqDA != NULL) {
+   if(pThis->pqDA->bQueueStarted && pThis->pqDA->tVars.disk.sizeOnDisk <= pThis->pqDA->sizeOnDiskMax)
+      pThis->bQueueStarted = 1;
+  }
+dbgprintf("---------------- %s:%u %s started=%u\n", __FILE__, __LINE__, __FUNCTION__, pThis->bQueueStarted);
+  return !pThis->bQueueStarted;
+}
 
 /* enqueue a single data object.
  * Note that the queue mutex MUST already be locked when this function is called.
@@ -2309,14 +2331,24 @@ doEnqSingleObj(qqueue_t *pThis, flowControl_t flowCtlType, void *pUsr)
 	 * is not the case, basic flow control enters the field, which means we wait for
 	 * the queue to become ready or drop the new message. -- rgerhards, 2008-03-14
 	 */
-	while(   (pThis->iMaxQueueSize > 0 && pThis->iQueueSize >= pThis->iMaxQueueSize)
-	      || (pThis->qType == QUEUETYPE_DISK && pThis->sizeOnDiskMax != 0
-	      	  && pThis->tVars.disk.sizeOnDisk > pThis->sizeOnDiskMax)) {
 		DBGOPRINT((obj_t*) pThis, "enqueueMsg: queue FULL - waiting to drain.\n");
+	while((!pThis->bEnqOnly) && (
+              (pThis->iMaxQueueSize > 0 && pThis->iQueueSize >= pThis->iMaxQueueSize)
+                 /* At startup, if the disk is overflown, don't accept msgs to memory either until disk usage falls before max */
+                 /* due to conditional execution, the isDAQueueStillOverflowing fn is not called
+                  * after this queue is marked bQueueStarted
+                  * isDAQueueStillOverflowing locks the pqDA's mutex so it can check its status.
+                  */
+              || (!pThis->bQueueStarted && isDAQueueStillOverflowing(pThis))
+                  /* only wait to drain in while not waiting for shutdown. At shutdown time, ignore
+                   * sizeOnDiskMax so the queue can be persisted immediately.
+                   */
+	      || (pThis->qType == QUEUETYPE_DISK && pThis->sizeOnDiskMax != 0 && pThis->tVars.disk.sizeOnDisk > pThis->sizeOnDiskMax)
+               )) {
 		timeoutComp(&t, pThis->toEnq);
 		STATSCOUNTER_INC(pThis->ctrFull, pThis->mutCtrFull);
 // TODO : handle enqOnly => discard!
-		if(pthread_cond_timedwait(&pThis->notFull, pThis->mut, &t) != 0) {
+		if(pthread_cond_timedwait(pThis->bQueueStarted ? &pThis->notFull : &pThis->pqDA->notFull, pThis->mut, &t) != 0) {
 			DBGOPRINT((obj_t*) pThis, "enqueueMsg: cond timeout, dropping message!\n");
 			objDestruct(pUsr);
 			ABORT_FINALIZE(RS_RET_QUEUE_FULL);
