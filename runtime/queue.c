@@ -657,7 +657,13 @@ qqueueTryLoadPersistedInfo(qqueue_t *pThis)
 	CHKiRet(strm.SetbDeleteOnClose(pThis->tVars.disk.pReadDeq, 0)); /* deq must NOT delete the files! */
 	CHKiRet(strm.ConstructFinalize(pThis->tVars.disk.pReadDeq));
 
+        /* When recovering a disk queue, open the first file in APPEND mode, but subsequent ones in TRUNCATE mode
+         * to clean (any) previously leftover files, instead of overwriting them
+         */
+        CHKiRet(strm.SettOperationsMode(pThis->tVars.disk.pWrite, STREAMMODE_WRITE_APPEND));
 	CHKiRet(strm.SeekCurrOffs(pThis->tVars.disk.pWrite));
+        CHKiRet(strm.SettOperationsMode(pThis->tVars.disk.pWrite, STREAMMODE_WRITE_TRUNC));
+
 	CHKiRet(strm.SeekCurrOffs(pThis->tVars.disk.pReadDel));
 	CHKiRet(strm.SeekCurrOffs(pThis->tVars.disk.pReadDeq));
 
