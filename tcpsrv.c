@@ -695,9 +695,14 @@ Run(tcpsrv_t *pThis)
 
 		if(pUsr == pThis->ppLstn) {
 			DBGPRINTF("New connect on NSD %p.\n", pThis->ppLstn[i]);
-			SessAccept(pThis, pThis->ppLstnPort[i], &pNewSess, pThis->ppLstn[i]);
-			CHKiRet(nspoll.Ctl(pPoll, pNewSess->pStrm, 0, pNewSess, NSDPOLL_IN, NSDPOLL_ADD));
-			DBGPRINTF("New session created with NSD %p.\n", pNewSess);
+			iRet = SessAccept(pThis, pThis->ppLstnPort[i], &pNewSess, pThis->ppLstn[i]);
+			if(iRet == RS_RET_OK) {
+				CHKiRet(nspoll.Ctl(pPoll, pNewSess->pStrm, 0, pNewSess, NSDPOLL_IN, NSDPOLL_ADD));
+				DBGPRINTF("New session created with NSD %p.\n", pNewSess);
+			} else {
+				DBGPRINTF("tcpsrv: error %d during accept\n", iRet);
+			}
+			iRet = RS_RET_OK;
 		} else {
 			pNewSess = (tcps_sess_t*) pUsr;
 			doReceive(pThis, &pNewSess, pPoll);
