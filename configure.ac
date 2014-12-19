@@ -27,7 +27,7 @@ fi
 AC_PROG_CC
 AM_PROG_CC_C_O
 if test "$GCC" = "yes"
-then CFLAGS="$CFLAGS -W -Wall -Wformat-security -Wshadow -Wcast-align -Wpointer-arith -Wmissing-format-attribute -g"
+then CFLAGS="-W -Wall -Wformat-security -Wshadow -Wcast-align -Wpointer-arith -Wmissing-format-attribute $CFLAGS"
 fi
 AC_DISABLE_STATIC
 AC_PROG_LIBTOOL
@@ -135,10 +135,6 @@ AC_TRY_COMPILE([
 	AC_DEFINE(MAXHOSTNAMELEN, 1024, [Define with a value if your <sys/param.h> does not define MAXHOSTNAMELEN])
 	AC_MSG_RESULT(no; defined as 64)
 )
-
-# check for availability of atomic operations
-RS_ATOMIC_OPERATIONS
-RS_ATOMIC_OPERATIONS_64BIT
 
 # fall back to POSIX sems for atomic operations (cpu expensive)
 AC_CHECK_HEADERS([semaphore.h])
@@ -454,6 +450,11 @@ AC_ARG_ENABLE(valgrind,
 )
 if test "$enable_valgrind" = "yes"; then
         AC_DEFINE(VALGRIND, 1, [Defined if valgrind support settings are to be enabled (e.g. prevents dlclose()).])
+else
+    # check for availability of atomic operations, which are not recognized by valgrind.
+    # so if using valgrind --tool=drd, fall back on pthreads interface
+    RS_ATOMIC_OPERATIONS
+    RS_ATOMIC_OPERATIONS_64BIT
 fi
 
 
