@@ -59,6 +59,7 @@
 #if HAVE_SYS_PRCTL_H
 #  include <sys/prctl.h>
 #endif
+#include <syscall.h>
 
 /* some platforms do not have large file support :( */
 #ifndef O_LARGEFILE
@@ -339,6 +340,7 @@ static rsRetVal strmCloseFile(strm_t *pThis)
 	ASSERT(pThis != NULL);
 	DBGOPRINT((obj_t*) pThis, "file %d(%s) closing\n", pThis->fd,
 		  (pThis->pszFName == NULL) ? "N/A" : (char*)pThis->pszFName);
+dbgprintf("---------------- %s:%u %s delOnClose=%u\n", __FILE__, __LINE__, __FUNCTION__, pThis->bDeleteOnClose);
 
 	if(pThis->tOperationsMode != STREAMMODE_READ) {
 		strmFlushInternal(pThis);
@@ -389,6 +391,7 @@ strmNextFile(strm_t *pThis)
 {
 	DEFiRet;
 
+dbgprintf("---------------- %s:%u %s delOnClose=%u\n", __FILE__, __LINE__, __FUNCTION__, pThis->bDeleteOnClose);
 	ASSERT(pThis != NULL);
 	ASSERT(pThis->iMaxFiles != 0);
 	ASSERT(pThis->fd != -1);
@@ -510,6 +513,8 @@ strmReadBuf(strm_t *pThis)
 			pThis->iBufPtrMax = iLenRead;
 			bRun = 0;	/* exit loop */
                         if(pThis->iMaxFileSize) {
+                        DBGOPRINT((obj_t*) pThis, "check if file %d read to its max size (%lld >= %lld), closing\n", pThis->fd,
+                                 pThis->iCurrOffs, pThis->iMaxFileSize);
                                 if(pThis->iCurrOffs >= pThis->iMaxFileSize) {
                                   CHKiRet(strmHandleEOF(pThis));
                                  }
@@ -774,6 +779,7 @@ stopWriter(strm_t *pThis)
 	BEGINfunc
 	pThis->bStopWriter = 1;
 	pthread_cond_signal(&pThis->notEmpty);
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 	d_pthread_mutex_unlock(&pThis->mut);
 	pthread_join(pThis->writerThreadID, NULL);
 	ENDfunc
@@ -784,9 +790,11 @@ stopWriter(strm_t *pThis)
 BEGINobjDestruct(strm) /* be sure to specify the object type also in END and CODESTART macros! */
 	int i;
 CODESTARTobjDestruct(strm)
-	if(pThis->bAsyncWrite)
+	if(pThis->bAsyncWrite) {
 		/* Note: mutex will be unlocked in stopWriter! */
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_lock(&pThis->mut);
+         }
 
 	/* strmClose() will handle read-only files as well as need to open
 	 * files that have unwritten buffers. -- rgerhards, 2010-03-09
@@ -1027,10 +1035,12 @@ asyncWriterThread(void *pPtr)
 #	endif
 
 	while(1) { /* loop broken inside */
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_lock(&pThis->mut);
 		while(pThis->iCnt == 0) {
 			if(pThis->bStopWriter) {
 				pthread_cond_broadcast(&pThis->isEmpty);
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 				d_pthread_mutex_unlock(&pThis->mut);
 				goto finalize_it; /* break main loop */
 			}
@@ -1072,6 +1082,7 @@ asyncWriterThread(void *pPtr)
 			if(pThis->iCnt == 0)
 				pthread_cond_broadcast(&pThis->isEmpty);
 		}
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_unlock(&pThis->mut);
 	}
 
@@ -1259,13 +1270,17 @@ strmFlush(strm_t *pThis)
 
 	ASSERT(pThis != NULL);
 
-	if(pThis->bAsyncWrite)
+	if(pThis->bAsyncWrite) {
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_lock(&pThis->mut);
+         }
 	CHKiRet(strmFlushInternal(pThis));
 
 finalize_it:
-	if(pThis->bAsyncWrite)
+	if(pThis->bAsyncWrite) {
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_unlock(&pThis->mut);
+         }
 
 	RETiRet;
 }
@@ -1319,8 +1334,10 @@ static rsRetVal strmWriteChar(strm_t *pThis, uchar c)
 
 	ASSERT(pThis != NULL);
 
-	if(pThis->bAsyncWrite)
+	if(pThis->bAsyncWrite) {
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_lock(&pThis->mut);
+         }
 
 	if(pThis->bDisabled)
 		ABORT_FINALIZE(RS_RET_STREAM_DISABLED);
@@ -1334,8 +1351,10 @@ static rsRetVal strmWriteChar(strm_t *pThis, uchar c)
 	pThis->iBufPtr++;
 
 finalize_it:
-	if(pThis->bAsyncWrite)
+	if(pThis->bAsyncWrite) {
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_unlock(&pThis->mut);
+         }
 
 	RETiRet;
 }
@@ -1388,8 +1407,10 @@ strmWrite(strm_t *pThis, uchar *pBuf, size_t lenBuf)
 	ASSERT(pBuf != NULL);
 
 //DBGPRINTF("strmWrite(%p, '%65.65s', %ld);, disabled %d, sizelim %ld, size %lld\n", pThis, pBuf,lenBuf, pThis->bDisabled, pThis->iSizeLimit, pThis->iCurrOffs);
-	if(pThis->bAsyncWrite)
+	if(pThis->bAsyncWrite) {
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_lock(&pThis->mut);
+         }
 
 	if(pThis->bDisabled)
 		ABORT_FINALIZE(RS_RET_STREAM_DISABLED);
@@ -1424,6 +1445,7 @@ finalize_it:
 			pThis->bDoTimedWait = 1;
 			pthread_cond_signal(&pThis->notEmpty);
 		}
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut.__data.__owner );
 		d_pthread_mutex_unlock(&pThis->mut);
 	}
 

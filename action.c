@@ -112,6 +112,7 @@
 #include "datetime.h"
 #include "unicode-helper.h"
 #include "atomic.h"
+#include <syscall.h>
 
 #define NO_TIME_PROVIDED 0 /* indicate we do not provide any cached time */
 
@@ -961,16 +962,20 @@ tryDoAction(action_t *pAction, batch_t *pBatch, int *pnElem)
 	i = pBatch->iDoneUpTo;	/* all messages below that index are processed */
 	iElemProcessed = 0;
 	iCommittedUpTo = i;
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 dbgprintf("XXXXX:  tryDoAction %p, pnElem %d, nElem %d\n", pAction, *pnElem, pBatch->nElem);
 	while(iElemProcessed <= *pnElem && i < pBatch->nElem) {
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 		if(*(pBatch->pbShutdownImmediate))
 			ABORT_FINALIZE(RS_RET_FORCE_TERM);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 		/* NOTE: do NOT extend the filter below! Anything else must be done on the
 		 * enq side of the queue (see file header comment)! -- rgerhards, 2011-06-15
 		 */
 		if(   pBatch->pElem[i].bFilterOK
 		    && pBatch->pElem[i].state != BATCH_STATE_DISC) {
 			pMsg = (msg_t*) pBatch->pElem[i].pUsrp;
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 			localRet = actionProcessMessage(pAction, pMsg, pBatch->pElem[i].staticActParams,
 							pBatch->pbShutdownImmediate);
 			DBGPRINTF("action %p call returned %d\n", pAction, localRet);
@@ -1010,6 +1015,7 @@ dbgprintf("XXXXX:  tryDoAction %p, pnElem %d, nElem %d\n", pAction, *pnElem, pBa
 	}
 
 finalize_it:
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	if(pBatch->iDoneUpTo != iCommittedUpTo) {
 		pBatch->iDoneUpTo = iCommittedUpTo;
 	}
@@ -1046,9 +1052,11 @@ submitBatch(action_t *pAction, batch_t *pBatch, int nElem)
 
 	wasDoneTo = pBatch->iDoneUpTo;
 	bDone = 0;
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	do {
 		localRet = tryDoAction(pAction, pBatch, &nElem);
 		if(localRet == RS_RET_FORCE_TERM) {
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 			ABORT_FINALIZE(RS_RET_FORCE_TERM);
 		}
 		if(   localRet == RS_RET_OK
@@ -1089,8 +1097,10 @@ submitBatch(action_t *pAction, batch_t *pBatch, int nElem)
 				bDone = 1;
 			}
 		}
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	} while(!bDone && !*(pBatch->pbShutdownImmediate)); /* do .. while()! */
 
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	if(*(pBatch->pbShutdownImmediate))
 		ABORT_FINALIZE(RS_RET_FORCE_TERM);
 
@@ -1137,6 +1147,7 @@ processAction(action_t *pAction, batch_t *pBatch)
 	DEFiRet;
 
 	assert(pBatch != NULL);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	CHKiRet(submitBatch(pAction, pBatch, pBatch->nElem));
 	iRet = finishBatch(pAction, pBatch);
 
@@ -1159,19 +1170,24 @@ processBatchMain(action_t *pAction, batch_t *pBatch, int *pbShutdownImmediate)
 
 	assert(pBatch != NULL);
 
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	pbShutdownImmdtSave = pBatch->pbShutdownImmediate;
 	pBatch->pbShutdownImmediate = pbShutdownImmediate;
 	CHKiRet(prepareBatch(pAction, pBatch));
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 	/* We now must guard the output module against execution by multiple threads. The
 	 * plugin interface specifies that output modules must not be thread-safe (except
 	 * if they notify us they are - functionality not yet implemented...).
 	 * rgerhards, 2008-01-30
 	 */
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pAction->mutActExec.__data.__owner );
 	d_pthread_mutex_lock(&pAction->mutActExec);
 	pthread_cleanup_push(mutexCancelCleanup, &pAction->mutActExec);
 
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	iRet = processAction(pAction, pBatch);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 	pthread_cleanup_pop(1); /* unlock mutex */
 
@@ -1180,13 +1196,16 @@ processBatchMain(action_t *pAction, batch_t *pBatch, int *pbShutdownImmediate)
 	 * return an error code. If so, the code from processAction has priority.
 	 * rgerhards, 2010-12-17
 	 */
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	localRet = releaseBatch(pAction, pBatch);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 	if(iRet == RS_RET_OK)
 		iRet = localRet;
 
 finalize_it:
 	pBatch->pbShutdownImmediate = pbShutdownImmdtSave;
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	RETiRet;
 }
 #pragma GCC diagnostic warning "-Wempty-body"
@@ -1210,6 +1229,7 @@ actionCallHUPHdlr(action_t *pAction)
 		FINALIZE;	/* no HUP handler, so we are done ;) */
 	}
 
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pAction->mutActExec.__data.__owner );
 	d_pthread_mutex_lock(&pAction->mutActExec);
 	pthread_cleanup_push(mutexCancelCleanup, &pAction->mutActExec);
 	CHKiRet(pAction->pMod->doHUP(pAction->pModData));

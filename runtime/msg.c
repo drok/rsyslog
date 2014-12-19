@@ -2182,7 +2182,9 @@ rsRetVal MsgReplaceMSG(msg_t *pThis, uchar* pszMSG, int lenMSG)
 		if(pThis->pszRawMsg != pThis->szRawMsg)
 			free(pThis->pszRawMsg);
 		pThis->pszRawMsg = bufNew;
-	}
+	} else {
+          assert(pThis->pszRawMsg == pThis->szRawMsg);
+         }
 
 	if(lenMSG > 0)
 		memcpy(pThis->pszRawMsg + pThis->offMSG, pszMSG, lenMSG);

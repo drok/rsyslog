@@ -576,18 +576,33 @@ static rsRetVal objDeserializeHeader(uchar *pszRecType, cstr_t **ppstrID, int* p
 	assert(poVers != NULL);
 	assert(!strcmp((char*) pszRecType, "Obj") || !strcmp((char*) pszRecType, "OPB"));
 
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	/* check header cookie */
 	NEXTC; if(c != COOKIE_OBJLINE) ABORT_FINALIZE(RS_RET_INVALID_HEADER);
-	NEXTC; if(c != pszRecType[0]) ABORT_FINALIZE(RS_RET_INVALID_HEADER_RECTYPE);
-	NEXTC; if(c != pszRecType[1]) ABORT_FINALIZE(RS_RET_INVALID_HEADER_RECTYPE);
-	NEXTC; if(c != pszRecType[2]) ABORT_FINALIZE(RS_RET_INVALID_HEADER_RECTYPE);
+dbgprintf("---------------- %s:%u %s %s\n", __FILE__, __LINE__, __FUNCTION__, pszRecType);
+	NEXTC;
+dbgprintf("---------------- %s:%u %s %c\n", __FILE__, __LINE__, __FUNCTION__, c);
+        if(c != pszRecType[0]) ABORT_FINALIZE(RS_RET_INVALID_HEADER_RECTYPE);
+	NEXTC;
+dbgprintf("---------------- %s:%u %s %c\n", __FILE__, __LINE__, __FUNCTION__, c);
+        if(c != pszRecType[1]) ABORT_FINALIZE(RS_RET_INVALID_HEADER_RECTYPE);
+	NEXTC; 
+dbgprintf("---------------- %s:%u %s %c\n", __FILE__, __LINE__, __FUNCTION__, c);
+        if(c != pszRecType[2]) ABORT_FINALIZE(RS_RET_INVALID_HEADER_RECTYPE);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	NEXTC; if(c != ':') ABORT_FINALIZE(RS_RET_INVALID_HEADER);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	NEXTC; if(c != '1') ABORT_FINALIZE(RS_RET_INVALID_HEADER_VERS);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	NEXTC; if(c != ':') ABORT_FINALIZE(RS_RET_INVALID_HEADER_VERS);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 	/* object type and version */
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	CHKiRet(objDeserializeEmbedStr(ppstrID, pStrm));
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	CHKiRet(objDeserializeNumber(&oVers, pStrm));
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 	/* and now we skip over the rest until the delemiting \n */
 	NEXTC;
@@ -912,21 +927,27 @@ DeserializePropBag(obj_t *pObj, strm_t *pStrm)
 	 * rgerhards, 2008-07-08
 	 */
 	do {
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 		iRetLocal = objDeserializeHeader((uchar*) "OPB", &pstrID, &oVers, pStrm);
+dbgprintf("---------------- %s:%u %s %u\n", __FILE__, __LINE__, __FUNCTION__, iRetLocal);
 		if(iRetLocal != RS_RET_OK) {
 			dbgprintf("objDeserializePropBag error %d during header - trying to recover\n", iRetLocal);
 			CHKiRet(objDeserializeTryRecover(pStrm));
 		}
 	} while(iRetLocal != RS_RET_OK);
 
+dbgprintf("---------------- %s:%u %s %u\n", __FILE__, __LINE__, __FUNCTION__, iRetLocal);
 	if(rsCStrSzStrCmp(pstrID, pObj->pObjInfo->pszID, pObj->pObjInfo->lenID))
 		ABORT_FINALIZE(RS_RET_INVALID_OID);
 
+dbgprintf("---------------- %s:%u %s %u\n", __FILE__, __LINE__, __FUNCTION__, iRetLocal);
 	CHKiRet(FindObjInfo(pstrID, &pObjInfo));
 
+dbgprintf("---------------- %s:%u %s %u\n", __FILE__, __LINE__, __FUNCTION__, iRetLocal);
 	/* we got the object, now we need to fill the properties */
 	CHKiRet(objDeserializeProperties(pObj, pObjInfo, pStrm));
 
+dbgprintf("---------------- %s:%u %s %u\n", __FILE__, __LINE__, __FUNCTION__, iRetLocal);
 finalize_it:
 	if(pstrID != NULL)
 		rsCStrDestruct(&pstrID);

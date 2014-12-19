@@ -60,6 +60,7 @@
 #include "unicode-helper.h"
 #include "statsobj.h"
 #include "msg.h" /* TODO: remove once we remove MsgAddRef() call */
+#include <syscall.h>
 
 #ifdef OS_SOLARIS
 #	include <sched.h>
@@ -83,6 +84,7 @@ static rsRetVal ConsumerDA(qqueue_t *pThis, wti_t *pWti);
 static rsRetVal batchProcessed(qqueue_t *pThis, wti_t *pWti);
 static rsRetVal qqueueMultiEnqObjNonDirect(qqueue_t *pThis, multi_submit_t *pMultiSub);
 static rsRetVal qqueueMultiEnqObjDirect(qqueue_t *pThis, multi_submit_t *pMultiSub);
+static const char *getQname(void *p);
 
 /* some constants for queuePersist () */
 #define QUEUE_CHECKPOINT	1
@@ -343,6 +345,7 @@ StartDA(qqueue_t *pThis)
 		pThis->bIsDA = 0;	/* disable memory mode */
 		FINALIZE; /* something is wrong */
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	DBGOPRINT((obj_t*) pThis, "DA queue initialized, disk queue 0x%lx\n",
 		  qqueueGetID(pThis->pqDA));
@@ -460,6 +463,7 @@ static rsRetVal qAddFixedArray(qqueue_t *pThis, void* in)
 	DEFiRet;
 
 	ASSERT(pThis != NULL);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	pThis->tVars.farray.pBuf[pThis->tVars.farray.tail] = in;
 	pThis->tVars.farray.tail++;
 	if (pThis->tVars.farray.tail == pThis->iMaxQueueSize)
@@ -537,6 +541,7 @@ static rsRetVal qAddLinkedList(qqueue_t *pThis, void* pUsr)
 
 	CHKmalloc((pEntry = (qLinkedList_t*) MALLOC(sizeof(qLinkedList_t))));
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	pEntry->pNext = NULL;
 	pEntry->pUsr = pUsr;
 
@@ -561,6 +566,7 @@ static rsRetVal qDeqLinkedList(qqueue_t *pThis, obj_t **ppUsr)
 	qLinkedList_t *pEntry;
 	DEFiRet;
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	pEntry = pThis->tVars.linklist.pDeqRoot;
 	ISOBJ_TYPE_assert(pEntry->pUsr, msg);
 	*ppUsr = pEntry->pUsr;
@@ -707,8 +713,10 @@ static rsRetVal qConstructDisk(qqueue_t *pThis)
 			FINALIZE;
 
 	if(bRestarted == 1) {
-		;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
+
 	} else {
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 		CHKiRet(strm.Construct(&pThis->tVars.disk.pWrite));
 		CHKiRet(strm.SetbSync(pThis->tVars.disk.pWrite, pThis->bSyncQueueFiles));
 		CHKiRet(strm.SetDir(pThis->tVars.disk.pWrite, glbl.GetWorkDir(), strlen((char*)glbl.GetWorkDir())));
@@ -780,8 +788,10 @@ static rsRetVal qAddDisk(qqueue_t *pThis, void* pUsr)
             pThis->tVars.disk.pReadDel->iCurrFNum == pThis->tVars.disk.pWrite->iCurrFNum) {
             /* Cancel the delete on close flag if any, as new data is added */
             strm.SetbDeleteOnClose(pThis->tVars.disk.pReadDel, 0);
+dbgprintf("---------------- %s:%u %s qDeq=%s delOnClose=%u\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq),pThis->tVars.disk.pReadDel->bDeleteOnClose);
          }
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(strm.SetWCntr(pThis->tVars.disk.pWrite, &nWriteCount));
 	CHKiRet((objSerialize(pUsr))(pUsr, pThis->tVars.disk.pWrite));
 	CHKiRet(strm.Flush(pThis->tVars.disk.pWrite));
@@ -807,6 +817,7 @@ static rsRetVal qDeqDisk(qqueue_t *pThis, void **ppUsr)
 {
 	DEFiRet;
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(obj.Deserialize(ppUsr, (uchar*) "msg", pThis->tVars.disk.pReadDeq, NULL, NULL));
 
 finalize_it:
@@ -821,8 +832,10 @@ static rsRetVal qDelDisk(qqueue_t *pThis)
 
 	int64 offsIn;
 	int64 offsOut;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	CHKiRet(strm.GetCurrOffset(pThis->tVars.disk.pReadDel, &offsIn));
+DBGOPRINT((obj_t*) pThis, "qDelDisk, @%lld \n", offsIn);
 	CHKiRet(obj.Deserialize(&pDummyObj, (uchar*) "msg", pThis->tVars.disk.pReadDel, NULL, NULL));
 	objDestruct(pDummyObj);
 	CHKiRet(strm.GetCurrOffset(pThis->tVars.disk.pReadDel, &offsOut));
@@ -869,6 +882,7 @@ static rsRetVal qAddDirect(qqueue_t *pThis, void* pUsr)
 	//TODO: init batchObj (states _OK and new fields -- CHECK)
 	ASSERT(pThis != NULL);
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	/* calling the consumer is quite different here than it is from a worker thread */
 	/* we need to provide the consumer's return value back to the caller because in direct
 	 * mode the consumer probably has a lot to convey (which get's lost in the other modes
@@ -919,6 +933,7 @@ rsRetVal qqueueEnqObjDirectBatch(qqueue_t *pThis, batch_t *pBatch)
 
 static rsRetVal qDelDirect(qqueue_t __attribute__((unused)) *pThis)
 {
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	return RS_RET_OK;
 }
 
@@ -938,7 +953,8 @@ qqueueAdd(qqueue_t *pThis, void *pUsr)
 
 	ASSERT(pThis != NULL);
 
-	CHKiRet(pThis->qAdd(pThis, pUsr));
+
+            CHKiRet(pThis->qAdd(pThis, pUsr));
 
 	if(pThis->qType != QUEUETYPE_DIRECT) {
 		ATOMIC_INC(&pThis->iQueueSize, &pThis->mutQueueSize);
@@ -965,7 +981,9 @@ qqueueDeq(qqueue_t *pThis, void **ppUsr)
 	 * If we decrement, however, we may lose a message. But that is better than
 	 * losing the whole process because it loops... -- rgerhards, 2008-01-03
 	 */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	iRet = pThis->qDeq(pThis, ppUsr);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	ATOMIC_INC(&pThis->nLogDeq, &pThis->mutLogDeq);
 
 //	DBGOPRINT((obj_t*) pThis, "entry deleted, size now log %d, phys %d entries\n",
@@ -998,11 +1016,13 @@ tryShutdownWorkersWithinQueueTimeout(qqueue_t *pThis)
 	if(pThis->bIsDA) {
 		/* We need to lock the mutex, as otherwise we may have a race that prevents
 		 * us from awaking the DA worker. */
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 		d_pthread_mutex_lock(pThis->mut);
 
 		/* tell regular queue DA worker to stop shuffling messages to DA queue... */
 		DBGOPRINT((obj_t*) pThis, "setting EnqOnly mode for DA worker\n");
 		pThis->pqDA->bEnqOnly = 1;
+                
 		wtpSetState(pThis->pWtpDA, wtpState_SHUTDOWN_IMMEDIATE);
 		wtpAdviseMaxWorkers(pThis->pWtpDA, 1);
 		DBGOPRINT((obj_t*) pThis, "awoke DA worker, told it to shut down.\n");
@@ -1010,8 +1030,13 @@ tryShutdownWorkersWithinQueueTimeout(qqueue_t *pThis)
 		/* also tell the DA queue worker to shut down, so that it already knows... */
 		wtpSetState(pThis->pqDA->pWtpReg, wtpState_SHUTDOWN);
 		wtpAdviseMaxWorkers(pThis->pqDA->pWtpReg, 1); /* awake its lone worker */
-		DBGOPRINT((obj_t*) pThis, "awoke DA queue regular worker, told it to shut down when done.\n");
+		DBGOPRINT((obj_t*) pThis, "awoke DA queue regular worker, told it to shut down when done. &pThis->notFull=%p\n", &pThis->notFull);
 
+                /* Signal the queue to stop waiting to drain if full, it is now in SaveOnShutdown mode. */
+//dbgprintf("---------------- %s:%u %s signal notFull from %lu , mutex held by %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
+//               	pthread_cond_signal(&pThis->notFull);
+
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 		d_pthread_mutex_unlock(pThis->mut);
 	}
 
@@ -1076,6 +1101,9 @@ RUNLOG_STR("trying to shutdown workers within Action Timeout");
 		pThis->pqDA->bEnqOnly = 1;
 		pThis->pqDA->bShutdownImmediate = 1;
 	}
+        /* Signal the queue to stop waiting to drain if full, it is now in SaveOnShutdown mode. */
+//dbgprintf("---------------- %s:%u %s signal notFull from %lu , mutex held by %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
+//XXX Is this needed since the BusyCond/notEmpty bug was fixed?       	pthread_cond_signal(&pThis->notFull);
 
 // TODO: make sure we have at minimum a 10ms timeout - workers deserve a chance...
 	/* now give the queue workers a last chance to gracefully shut down (based on action timeout setting) */
@@ -1186,6 +1214,7 @@ static rsRetVal
 ShutdownWorkers(qqueue_t *pThis)
 {
 	DEFiRet;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	ISOBJ_TYPE_assert(pThis, qqueue);
 	ASSERT(pThis->pqParent == NULL); /* detect invalid calling sequence */
@@ -1197,8 +1226,10 @@ ShutdownWorkers(qqueue_t *pThis)
 	if(getPhysicalQueueSize(pThis) > 0) {
 		CHKiRet(tryShutdownWorkersWithinActionTimeout(pThis));
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	CHKiRet(cancelWorkers(pThis));
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* ... finally ... all worker threads have terminated :-)
 	 * Well, more precisely, they *are in termination*. Some cancel cleanup handlers
@@ -1206,6 +1237,7 @@ ShutdownWorkers(qqueue_t *pThis)
 	 */
 	DBGOPRINT((obj_t*) pThis, "worker threads terminated, remaining queue size log %d, phys %d.\n",
 		  getLogicalQueueSize(pThis), getPhysicalQueueSize(pThis));
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 finalize_it:
 	RETiRet;
@@ -1251,6 +1283,7 @@ rsRetVal qqueueConstruct(qqueue_t **ppThis, queueType_t qType, int iWorkerThread
 	pThis->pszFilePrefix = NULL;
 	pThis->qType = qType;
 
+dbgprintf("---------------- %s:%u %s qtype=%u\n", __FILE__, __LINE__, __FUNCTION__, qType);
 	/* set type-specific handlers and other very type-specific things (we can not totally hide it...) */
 	switch(qType) {
 		case QUEUETYPE_FIXED_ARRAY:
@@ -1295,7 +1328,15 @@ finalize_it:
 	OBJCONSTRUCT_CHECK_SUCCESS_AND_CLEANUP
 	RETiRet;
 }
+static const char *
+getQname(void *p)
+{
+ if (p == qDeqDisk) {  return "qDeqDisk"; }
+ else if (p == qDeqLinkedList) { return "qDeqLinkedList"; }
+ else if (p == qDeqFixedArray) { return "qDeqFixedArray"; }
 
+ return "otherqDeq";
+}
 
 /* This function checks if the provided message shall be discarded and does so, if needed.
  * In DA mode, we do not discard any messages as we assume the disk subsystem is fast enough to
@@ -1447,6 +1488,9 @@ dbgprintf("XXX: DeleteProcessedBatch re-enqueue %d of %d, state %d\n", i, pBatch
 		qqueueChkPersist(pThis, nEnqueued);
 
 	iRet = DeleteBatchFromQStore(pThis, pBatch);
+        assert(pThis->tVars.disk.pReadDel->iCurrOffs == pThis->tVars.disk.pReadDeq->iCurrOffs);
+        assert(pThis->tVars.disk.pReadDel->iCurrFNum == pThis->tVars.disk.pReadDeq->iCurrFNum);
+        /* If these asserts never fail, pReadDel is not needed, just move up the queue pointer without reading the disk. */
 
 	pBatch->nElem = pBatch->nElemDeq = 0; /* reset batch */ // TODO: more fine init, new fields! 2010-06-14
 
@@ -1475,7 +1519,9 @@ DequeueConsumableElements(qqueue_t *pThis, wti_t *pWti, int *piRemainingQueueSiz
 	DEFiRet;
 
 	nDeleted = pWti->batch.nElemDeq;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	DeleteProcessedBatch(pThis, &pWti->batch);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	nDequeued = nDiscarded = 0;
 	while((iQueueSize = getLogicalQueueSize(pThis)) > 0 && nDequeued < pThis->iDeqBatchSize) {
@@ -1498,7 +1544,9 @@ DequeueConsumableElements(qqueue_t *pThis, wti_t *pWti, int *piRemainingQueueSiz
 	}
 
 	/* it is sufficient to persist only when the bulk of work is done */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	qqueueChkPersist(pThis, nDequeued+nDiscarded+nDeleted);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	pWti->batch.nElem = nDequeued;
 	pWti->batch.nElemDeq = nDequeued + nDiscarded;
@@ -1521,7 +1569,7 @@ DequeueConsumable(qqueue_t *pThis, wti_t *pWti)
 {
 	DEFiRet;
 	int iQueueSize = 0; /* keep the compiler happy... */
-
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	/* dequeue element batch (still protected from mutex) */
 	iRet = DequeueConsumableElements(pThis, pWti, &iQueueSize);
 
@@ -1540,6 +1588,7 @@ DequeueConsumable(qqueue_t *pThis, wti_t *pWti)
 		pthread_cond_broadcast(&pThis->belowLightDlyWtrMrk);
 	}
 
+dbgprintf("---------------- %s:%u %s &pThis->notFull=%p\n", __FILE__, __LINE__, __FUNCTION__, &pThis->notFull);
 	// TODO: MULTI: check physical queue size?
 	pthread_cond_signal(&pThis->notFull);
 	/* WE ARE NO LONGER PROTECTED BY THE MUTEX */
@@ -1691,9 +1740,13 @@ batchProcessed(qqueue_t *pThis, wti_t *pWti)
 
 	int iCancelStateSave;
 	/* at this spot, we must not be cancelled */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &iCancelStateSave);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	DeleteProcessedBatch(pThis, &pWti->batch);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	qqueueChkPersist(pThis, pWti->batch.nElemDeq);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	pthread_setcancelstate(iCancelStateSave, NULL);
 
 	RETiRet;
@@ -1714,16 +1767,20 @@ ConsumerReg(qqueue_t *pThis, wti_t *pWti)
 	ISOBJ_TYPE_assert(pThis, qqueue);
 	ISOBJ_TYPE_assert(pWti, wti);
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(DequeueForConsumer(pThis, pWti));
 
 	/* we now have a non-idle batch of work, so we can release the queue mutex and process it */
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 	d_pthread_mutex_unlock(pThis->mut);
 	bNeedReLock = 1;
 
 	/* at this spot, we may be cancelled */
 	pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, &iCancelStateSave);
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(pThis->pConsumer(pThis->pUsr, &pWti->batch, &pThis->bShutdownImmediate));
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* we now need to check if we should deliberately delay processing a bit
 	 * and, if so, do that. -- rgerhards, 2008-01-30
@@ -1743,8 +1800,10 @@ finalize_it:
 	          getLogicalQueueSize(pThis), getPhysicalQueueSize(pThis));
 
 	/* now we are done, but potentially need to re-aquire the mutex */
-	if(bNeedReLock)
+	if(bNeedReLock) {
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 		d_pthread_mutex_lock(pThis->mut);
+         }
 
 	RETiRet;
 }
@@ -1765,13 +1824,16 @@ ConsumerDA(qqueue_t *pThis, wti_t *pWti)
 	int i;
 	int iCancelStateSave;
 	DEFiRet;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	ISOBJ_TYPE_assert(pThis, qqueue);
 	ISOBJ_TYPE_assert(pWti, wti);
 
 	CHKiRet(DequeueForConsumer(pThis, pWti));
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* we now have a non-idle batch of work, so we can release the queue mutex and process it */
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 	d_pthread_mutex_unlock(pThis->mut);
 
 	/* at this spot, we may be cancelled */
@@ -1786,12 +1848,14 @@ ConsumerDA(qqueue_t *pThis, wti_t *pWti)
 		CHKiRet(qqueueEnqObj(pThis->pqDA, eFLOWCTL_NO_DELAY,
 			(obj_t*)MsgAddRef((msg_t*)(pWti->batch.pElem[i].pUsrp))));
 		pWti->batch.pElem[i].state = BATCH_STATE_COMM; /* commited to other queue! */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	}
 
 	/* but now cancellation is no longer permitted */
 	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &iCancelStateSave);
 
 	/* now we are done, but need to re-aquire the mutex */
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 	d_pthread_mutex_lock(pThis->mut);
 
 finalize_it:
@@ -1808,14 +1872,17 @@ qqueueChkStopWrkrDA(qqueue_t *pThis)
 {
 	DEFiRet;
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	/*DBGPRINTF("XXXX: chkStopWrkrDA called, low watermark %d, log Size %d, phys Size %d, bEnqOnly %d\n",
 	pThis->iLowWtrMrk, getLogicalQueueSize(pThis), getPhysicalQueueSize(pThis), pThis->bEnqOnly);*/
 	if(pThis->bEnqOnly) {
 		iRet = RS_RET_TERMINATE_WHEN_IDLE;
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	if(getPhysicalQueueSize(pThis) <= pThis->iLowWtrMrk) {
 		iRet = RS_RET_TERMINATE_NOW;
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	RETiRet;
 }
@@ -1832,11 +1899,15 @@ ChkStopWrkrReg(qqueue_t *pThis)
 	DEFiRet;
 	/*DBGPRINTF("XXXX: chkStopWrkrReg called, low watermark %d, log Size %d, phys Size %d, bEnqOnly %d\n",
 	pThis->iLowWtrMrk, getLogicalQueueSize(pThis), getPhysicalQueueSize(pThis), pThis->bEnqOnly);*/
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	if(pThis->bEnqOnly) {
 		iRet = RS_RET_TERMINATE_NOW;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	} else if(pThis->pqParent != NULL) {
 		iRet = RS_RET_TERMINATE_WHEN_IDLE;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	RETiRet;
 }
@@ -1894,7 +1965,9 @@ qqueueStart(qqueue_t *pThis) /* this is the ConstructionFinalizer */
 	pthread_cond_init (&pThis->belowLightDlyWtrMrk, NULL);
 
 	/* call type-specific constructor */
+dbgprintf("---------------- %s:%u %s qDeq=%s &pThis->notFull=%p\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq), &pThis->notFull);
 	CHKiRet(pThis->qConstruct(pThis)); /* this also sets bIsDA */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* re-adjust some params if required */
 	if(pThis->bIsDA) {
@@ -1907,11 +1980,11 @@ qqueueStart(qqueue_t *pThis) /* this is the ConstructionFinalizer */
 	}
 
 	DBGOPRINT((obj_t*) pThis, "type %d, enq-only %d, disk assisted %d, maxFileSz %lld, lqsize %d, pqsize %d, child %d, "
-				  "full delay %d, light delay %d, deq batch size %d starting\n",
+				  "full delay %d, light delay %d, deq batch size %d, sizeOnDisk %llu, sizeOnDiskMax %llu starting\n",
 		  pThis->qType, pThis->bEnqOnly, pThis->bIsDA, pThis->iMaxFileSize,
 		  getLogicalQueueSize(pThis), getPhysicalQueueSize(pThis),
 		  pThis->pqParent == NULL ? 0 : 1, pThis->iFullDlyMrk, pThis->iLightDlyMrk,
-		  pThis->iDeqBatchSize);
+		  pThis->iDeqBatchSize, pThis->tVars.disk.sizeOnDisk, pThis->sizeOnDiskMax);
 
 	if(pThis->qType == QUEUETYPE_DIRECT)
 		FINALIZE;	/* with direct queues, we are already finished... */
@@ -1971,7 +2044,9 @@ qqueueStart(qqueue_t *pThis) /* this is the ConstructionFinalizer */
 	CHKiRet(statsobj.AddCounter(pThis->statsobj, UCHAR_CONSTANT("maxqsize"),
 		ctrType_Int, &pThis->ctrMaxqsize));
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(statsobj.ConstructFinalize(pThis->statsobj));
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 finalize_it:
 	RETiRet;
@@ -2055,6 +2130,7 @@ static rsRetVal qqueuePersist(qqueue_t *pThis, int bIsCheckpoint)
 	   && pThis->tVars.disk.pReadDel != NULL) {
 		CHKiRet(strm.SetbDeleteOnClose(pThis->tVars.disk.pReadDel, 0));
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s delOnClose=%u\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq),pThis->tVars.disk.pReadDel->bDeleteOnClose);
 
 	/* we have persisted the queue object. So whenever it comes to an empty queue,
 	 * we need to delete the QIF. Thus, we indicte that need.
@@ -2085,6 +2161,7 @@ static rsRetVal qqueueChkPersist(qqueue_t *pThis, int nUpdates)
 	if(nUpdates == 0)
 		FINALIZE;
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	pThis->iUpdsSincePersist += nUpdates;
 	if(pThis->iPersistUpdCnt && pThis->iUpdsSincePersist >= pThis->iPersistUpdCnt) {
 		qqueuePersist(pThis, QUEUE_CHECKPOINT);
@@ -2110,6 +2187,7 @@ DoSaveOnShutdown(qqueue_t *pThis)
 	rsRetVal iRetLocal;
 	DEFiRet;
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	ISOBJ_TYPE_assert(pThis, qqueue);
 
 	/* we reduce the low water mark, otherwise the DA worker would terminate when
@@ -2118,19 +2196,25 @@ DoSaveOnShutdown(qqueue_t *pThis)
 	DBGOPRINT((obj_t*) pThis, "bSaveOnShutdown set, restarting DA worker...\n");
 	pThis->bShutdownImmediate = 0; /* would termiante the DA worker! */
 	pThis->iLowWtrMrk = 0;
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	wtpSetState(pThis->pWtpDA, wtpState_SHUTDOWN);	/* shutdown worker (only) when done (was _IMMEDIATE!) */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	wtpAdviseMaxWorkers(pThis->pWtpDA, 1);		/* restart DA worker */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	DBGOPRINT((obj_t*) pThis, "waiting for DA worker to terminate...\n");
 	timeoutComp(&tTimeout, QUEUE_TIMEOUT_ETERNAL);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	/* and run the primary queue's DA worker to drain the queue */
 	iRetLocal = wtpShutdownAll(pThis->pWtpDA, wtpState_SHUTDOWN, &tTimeout);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	DBGOPRINT((obj_t*) pThis, "end queue persistence run, iRet %d, queue size log %d, phys %d\n",
 		  iRetLocal, getLogicalQueueSize(pThis), getPhysicalQueueSize(pThis));
 	if(iRetLocal != RS_RET_OK) {
 		DBGOPRINT((obj_t*) pThis, "unexpected iRet state %d after trying to shut down primary queue in disk save mode, "
 			  "continuing, but results are unpredictable\n", iRetLocal);
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	RETiRet;
 }
@@ -2144,13 +2228,16 @@ CODESTARTobjDestruct(qqueue)
 	 * direct queue - because in both cases we have none... ;)
 	 * with a child! -- rgerhards, 2008-01-28
 	 */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	if(pThis->qType != QUEUETYPE_DIRECT && !pThis->bEnqOnly && pThis->pqParent == NULL
 	   && pThis->pWtpReg != NULL)
 		ShutdownWorkers(pThis);
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	if(pThis->bIsDA && getPhysicalQueueSize(pThis) > 0 && pThis->bSaveOnShutdown) {
 		CHKiRet(DoSaveOnShutdown(pThis));
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* finally destruct our (regular) worker thread pool
 	 * Note: currently pWtpReg is never NULL, but if we optimize our logic, this may happen,
@@ -2162,6 +2249,7 @@ CODESTARTobjDestruct(qqueue)
 	if(pThis->qType != QUEUETYPE_DIRECT && pThis->pWtpReg != NULL) {
 		wtpDestruct(&pThis->pWtpReg);
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* Now check if we actually have a DA queue and, if so, destruct it.
 	 * Note that the wtp must be destructed first, it may be in cancel cleanup handler
@@ -2174,9 +2262,11 @@ CODESTARTobjDestruct(qqueue)
 	if(pThis->pWtpDA != NULL) {
 		wtpDestruct(&pThis->pWtpDA);
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	if(pThis->pqDA != NULL) {
 		qqueueDestruct(&pThis->pqDA);
 	}
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	/* persist the queue (we always do that - queuePersits() does cleanup if the queue is empty)
 	 * This handler is most important for disk queues, it will finally persist the necessary
@@ -2196,6 +2286,7 @@ CODESTARTobjDestruct(qqueue)
 		free(pThis->mut);
 	}
 	pthread_mutex_destroy(&pThis->mutThrdMgmt);
+dbgprintf("---------------- %s:%u %s qDeq=%s &pThis->notFull=%p\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq), &pThis->notFull);
 	pthread_cond_destroy(&pThis->notFull);
 	pthread_cond_destroy(&pThis->belowFullDlyWtrMrk);
 	pthread_cond_destroy(&pThis->belowLightDlyWtrMrk);
@@ -2288,9 +2379,11 @@ doEnqSingleObj(qqueue_t *pThis, flowControl_t flowCtlType, void *pUsr)
 	DEFiRet;
 	struct timespec t;
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	STATSCOUNTER_INC(pThis->ctrEnqueued, pThis->mutCtrEnqueued);
 	/* first check if we need to discard this message (which will cause CHKiRet() to exit)
 	 */
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(qqueueChkDiscardMsg(pThis, pThis->iQueueSize, pUsr));
 
 	/* handle flow control
@@ -2313,6 +2406,7 @@ doEnqSingleObj(qqueue_t *pThis, flowControl_t flowCtlType, void *pUsr)
 	 * result, that non-blockable sources like UDP syslog receive priority in the system.
 	 * It's a side effect, but a good one ;) -- rgerhards, 2008-03-14
 	 */
+dbgprintf("---------------- %s:%u %s flowCtlType=%u\n", __FILE__, __LINE__, __FUNCTION__, flowCtlType);
 	if(flowCtlType == eFLOWCTL_FULL_DELAY) {
 		while(pThis->iQueueSize >= pThis->iFullDlyMrk) {
 			DBGOPRINT((obj_t*) pThis, "enqueueMsg: FullDelay mark reached for full delayable message - blocking.\n");
@@ -2331,7 +2425,13 @@ doEnqSingleObj(qqueue_t *pThis, flowControl_t flowCtlType, void *pUsr)
 	 * is not the case, basic flow control enters the field, which means we wait for
 	 * the queue to become ready or drop the new message. -- rgerhards, 2008-03-14
 	 */
-		DBGOPRINT((obj_t*) pThis, "enqueueMsg: queue FULL - waiting to drain.\n");
+dbgprintf("---------------- %s:%u %s flowCtlType=%u\n", __FILE__, __LINE__, __FUNCTION__, flowCtlType);
+
+//XXX Surely I need to aquire the pqDA's mutex in order to use the pThis->pqDA->tVars.disk.sizeOnDisk var ?
+// Or maybe even better, wait pthread_cond_timedwait(&pThis->notFull, XXX-switched-my-or-the-pqDA's mutex, &t)
+// d_pthread_mutex_lock(pThis->mut);
+// Or pThis->bNoDiskOverflow
+
 	while((!pThis->bEnqOnly) && (
               (pThis->iMaxQueueSize > 0 && pThis->iQueueSize >= pThis->iMaxQueueSize)
                  /* At startup, if the disk is overflown, don't accept msgs to memory either until disk usage falls before max */
@@ -2345,9 +2445,68 @@ doEnqSingleObj(qqueue_t *pThis, flowControl_t flowCtlType, void *pUsr)
                    */
 	      || (pThis->qType == QUEUETYPE_DISK && pThis->sizeOnDiskMax != 0 && pThis->tVars.disk.sizeOnDisk > pThis->sizeOnDiskMax)
                )) {
+/*          This condition is not correct. if ActionQueueMaxFileSize > ActionQueueMaxDiskSpace
+          the one file is never deleted even when drained, this condition thinks queue is full.
+                  
+          even if partially drained, the on-disk size is larger than max, so this check would still think it full
+*/
+          DBGOPRINT((obj_t*) pThis, "enqueueMsg: queue FULL - waiting to drain. &pThis->notFull=%p fullcondition=%u\n", &pThis->notFull, (pThis->iMaxQueueSize > 0 && pThis->iQueueSize >= pThis->iMaxQueueSize));
 		timeoutComp(&t, pThis->toEnq);
 		STATSCOUNTER_INC(pThis->ctrFull, pThis->mutCtrFull);
 // TODO : handle enqOnly => discard!
+/*
+ * Thread 3 (Thread 0xb4fffb70 (LWP 21260)):
+#0  0xb76e7420 in __kernel_vsyscall ()
+#1  0xb76bb794 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /lib/libpthread.so.0
+#2  0x0808f428 in doEnqSingleObj (pThis=0x9d12740, flowCtlType=eFLOWCTL_NO_DELAY, pUsr=0xb5032ca0) at queue.c:2419
+#3  0x0808c744 in DeleteProcessedBatch (pThis=0x9d12740, pBatch=0x9d13198) at queue.c:1470
+#4  0x0808cfe1 in batchProcessed (pThis=0x9d12740, pWti=0x9d13180) at queue.c:1741
+#5  0x08082476 in wtiWorker (pThis=0x9d13180) at wti.c:308
+#6  0x080811ea in wtpWorker (arg=0x9d13180) at wtp.c:391
+#7  0xb76b7b39 in start_thread () from /lib/libpthread.so.0
+#8  0xb75eec1e in clone () from /lib/libc.so.6
+
+Thread 2 (Thread 0xb43ffb70 (LWP 21265)):
+#0  0xb76e7420 in __kernel_vsyscall ()
+#1  0xb76bb794 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /lib/libpthread.so.0
+#2  0x0808f428 in doEnqSingleObj (pThis=0x9d12740, flowCtlType=eFLOWCTL_NO_DELAY, pUsr=0xb5035c40) at queue.c:2419
+#3  0x0808c744 in DeleteProcessedBatch (pThis=0x9d12740, pBatch=0x9d13830) at queue.c:1470
+#4  0x0808cfe1 in batchProcessed (pThis=0x9d12740, pWti=0x9d13818) at queue.c:1741
+#5  0x08082476 in wtiWorker (pThis=0x9d13818) at wti.c:308
+#6  0x080811ea in wtpWorker (arg=0x9d13818) at wtp.c:391
+#7  0xb76b7b39 in start_thread () from /lib/libpthread.so.0
+#8  0xb75eec1e in clone () from /lib/libc.so.6
+
+Thread 1 (Thread 0xb750b6c0 (LWP 21252)):
+#0  0xb76e7420 in __kernel_vsyscall ()
+#1  0xb75e6f71 in select () from /lib/libc.so.6
+#2  0x0806ebc1 in srSleep (iSeconds=0, iuSeconds=10000) at srutils.c:490
+#3  0x08081cbd in wtiCancelThrd (pThis=0x9d13180) at wti.c:162
+#4  0x08080e4b in wtpCancelAll (pThis=0x9d12e18) at wtp.c:290
+#5  0x0808bad9 in cancelWorkers (pThis=0x9d12740) at queue.c:1163
+#6  0x0808bd05 in ShutdownWorkers (pThis=0x9d12740) at queue.c:1226
+#7  0x0808ec04 in qqueueDestruct (ppThis=0x9d124f4) at queue.c:2225
+#8  0x080965ec in actionDestruct (pThis=0x9d12488) at ../action.c:264
+#9  0x0806c329 in llDestroyElt (pList=0x9d115d0, pElt=0x9d12138) at linkedlist.c:77
+#10 0x0806c3f2 in llDestroy (pThis=0x9d115d0) at linkedlist.c:104
+#11 0x08092788 in ruleDestruct (ppThis=0xbf977314) at rule.c:335
+#12 0x08090d3a in doRuleDestruct (pData=0x9d11598) at ruleset.c:375
+#13 0x0806c329 in llDestroyElt (pList=0x9d0be28, pElt=0x9d114d8) at linkedlist.c:77
+#14 0x0806c3f2 in llDestroy (pThis=0x9d0be28) at linkedlist.c:104
+#15 0x0809105a in rulesetDestruct (ppThis=0xbf9773dc) at ruleset.c:427
+#16 0x080910eb in rulesetDestructForLinkedList (pData=0x9d0be20) at ruleset.c:439
+#17 0x0806c329 in llDestroyElt (pList=0x80b89b4, pElt=0x9d0c078) at linkedlist.c:77
+#18 0x0806c3f2 in llDestroy (pThis=0x80b89b4) at linkedlist.c:104
+#19 0x08091145 in destructAllActions () at ruleset.c:454
+#20 0x08051299 in destructAllActions () at syslogd.c:1029
+#21 0x080513a0 in die (sig=15) at syslogd.c:1085
+#22 0x080559b6 in realMain (argc=9, argv=0xbf9777c4) at syslogd.c:2937
+#23 0x08055a66 in main (argc=9, argv=0xbf9777c4) at syslogd.c:2962
+A debugging session is active.
+
+                This hangs till timer expires at shutdown. It should be interrupted, so a long timer does not hold up
+                shutdown unnecessarily.
+   */             
 		if(pthread_cond_timedwait(pThis->bQueueStarted ? &pThis->notFull : &pThis->pqDA->notFull, pThis->mut, &t) != 0) {
 			DBGOPRINT((obj_t*) pThis, "enqueueMsg: cond timeout, dropping message!\n");
 			objDestruct(pUsr);
@@ -2388,8 +2547,10 @@ qqueueMultiEnqObjNonDirect(qqueue_t *pThis, multi_submit_t *pMultiSub)
 	assert(pMultiSub != NULL);
 
 	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &iCancelStateSave);
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 	d_pthread_mutex_lock(pThis->mut);
 	for(i = 0 ; i < pMultiSub->nElem ; ++i) {
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 		localRet = doEnqSingleObj(pThis, pMultiSub->ppMsgs[i]->flowCtlType, (void*)pMultiSub->ppMsgs[i]);
 		if(localRet != RS_RET_OK && localRet != RS_RET_QUEUE_FULL)
 			ABORT_FINALIZE(localRet);
@@ -2400,6 +2561,7 @@ finalize_it:
 	/* make sure at least one worker is running. */
 	qqueueAdviseMaxWorkers(pThis);
 	/* and release the mutex */
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 	d_pthread_mutex_unlock(pThis->mut);
 	pthread_setcancelstate(iCancelStateSave, NULL);
 	DBGOPRINT((obj_t*) pThis, "MultiEnqObj advised worker start\n");
@@ -2418,6 +2580,7 @@ qqueueMultiEnqObjDirect(qqueue_t *pThis, multi_submit_t *pMultiSub)
 	assert(pMultiSub != NULL);
 
 	for(i = 0 ; i < pMultiSub->nElem ; ++i) {
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 		CHKiRet(qAddDirect(pThis, (void*)pMultiSub->ppMsgs[i]));
 	}
 
@@ -2437,6 +2600,7 @@ qqueueEnqObjDirect(qqueue_t *pThis, void *pUsr)
 {
 	DEFiRet;
 	ISOBJ_TYPE_assert(pThis, qqueue);
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	iRet = qAddDirect(pThis, pUsr);
 	RETiRet;
 }
@@ -2455,10 +2619,13 @@ qqueueEnqObj(qqueue_t *pThis, flowControl_t flowCtlType, void *pUsr)
 
 	if(pThis->qType != QUEUETYPE_DIRECT) {
 		pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &iCancelStateSave);
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 		d_pthread_mutex_lock(pThis->mut);
 	}
 
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 	CHKiRet(doEnqSingleObj(pThis, flowCtlType, pUsr));
+dbgprintf("---------------- %s:%u %s qDeq=%s\n", __FILE__, __LINE__, __FUNCTION__, getQname(pThis->qDeq));
 
 	qqueueChkPersist(pThis, 1);
 
@@ -2467,6 +2634,7 @@ finalize_it:
 		/* make sure at least one worker is running. */
 		qqueueAdviseMaxWorkers(pThis);
 		/* and release the mutex */
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mut->__data.__owner );
 		d_pthread_mutex_unlock(pThis->mut);
 		pthread_setcancelstate(iCancelStateSave, NULL);
 		DBGOPRINT((obj_t*) pThis, "EnqueueMsg advised worker start\n");

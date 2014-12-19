@@ -43,6 +43,7 @@
 #if HAVE_SYS_PRCTL_H
 #  include <sys/prctl.h>
 #endif
+#include <syscall.h>
 
 /// TODO: check on solaris if this is any longer needed - I don't think so - rgerhards, 2009-09-20
 //#ifdef OS_SOLARIS
@@ -231,6 +232,7 @@ wtpShutdownAll(wtp_t *pThis, wtpState_t tShutdownCmd, struct timespec *ptTimeout
 	ISOBJ_TYPE_assert(pThis, wtp);
 
 	/* lock mutex to prevent races (may otherwise happen during idle processing and such...) */
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->pmutUsr->__data.__owner );
 	d_pthread_mutex_lock(pThis->pmutUsr);
 	wtpSetState(pThis, tShutdownCmd);
 	pthread_cond_broadcast(pThis->pcondBusy); /* wake up all workers */
@@ -238,9 +240,11 @@ wtpShutdownAll(wtp_t *pThis, wtpState_t tShutdownCmd, struct timespec *ptTimeout
 	for(i = 0 ; i < pThis->iNumWorkerThreads ; ++i) {
 		wtiWakeupThrd(pThis->pWrkr[i]);
 	}
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->pmutUsr->__data.__owner );
 	d_pthread_mutex_unlock(pThis->pmutUsr);
 
 	/* wait for worker thread termination */
+dbgprintf("---------------- %s:%u %s %lu waiting on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mutWtp.__data.__owner );
 	d_pthread_mutex_lock(&pThis->mutWtp);
 	pthread_cleanup_push(mutexCancelCleanup, &pThis->mutWtp);
 	bTimedOut = 0;
@@ -410,6 +414,7 @@ wtpStartWrkr(wtp_t *pThis)
 
 	ISOBJ_TYPE_assert(pThis, wtp);
 
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mutWtp.__data.__owner );
 	d_pthread_mutex_lock(&pThis->mutWtp);
 
 	/* find free spot in thread table. */
@@ -436,6 +441,7 @@ wtpStartWrkr(wtp_t *pThis)
 		  ATOMIC_FETCH_32BIT(&pThis->iCurNumWrkThrd, &pThis->mutCurNumWrkThrd));
 
 finalize_it:
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pThis->mutWtp.__data.__owner );
 	d_pthread_mutex_unlock(&pThis->mutWtp);
 	RETiRet;
 }

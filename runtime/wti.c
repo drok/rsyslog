@@ -45,6 +45,7 @@
 #include "obj.h"
 #include "glbl.h"
 #include "atomic.h"
+#include <syscall.h>
 
 /* static data */
 DEFobjStaticHelpers
@@ -289,19 +290,25 @@ wtiWorker(wti_t *pThis)
 
 	/* now we have our identity, on to real processing */
 	while(1) { /* loop will be broken below - need to do mutex locks */
+dbgprintf("---------------- %s:%u %s %lu\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid));
 		if(pWtp->pfRateLimiter != NULL) { /* call rate-limiter, if defined */
 			pWtp->pfRateLimiter(pWtp->pUsr);
 		}
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 		
+dbgprintf("---------------- %s:%u %s %lu wait on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pWtp->pmutUsr->__data.__owner );
 		d_pthread_mutex_lock(pWtp->pmutUsr);
 
 		/* first check if we are in shutdown process (but evaluate a bit later) */
 		terminateRet = wtpChkStopWrkr(pWtp, MUTEX_ALREADY_LOCKED);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 		if(terminateRet == RS_RET_TERMINATE_NOW) {
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 			/* we now need to free the old batch */
 			localRet = pWtp->pfObjProcessed(pWtp->pUsr, pThis);
 			dbgoprint((obj_t*) pThis, "terminating worker because of TERMINATE_NOW mode, del iRet %d\n",
 				 localRet);
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pWtp->pmutUsr->__data.__owner );
 			d_pthread_mutex_unlock(pWtp->pmutUsr);
 			break;
 		}
@@ -310,24 +317,32 @@ wtiWorker(wti_t *pThis)
 		/* Note that this function releases and re-aquires the mutex. The returned
 		 * information on idle state must be processed before releasing the mutex again.
 		 */
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 		localRet = pWtp->pfDoWork(pWtp->pUsr, pThis);
 
 		if(localRet == RS_RET_IDLE) {
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 			if(terminateRet == RS_RET_TERMINATE_WHEN_IDLE || bInactivityTOOccured) {
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pWtp->pmutUsr->__data.__owner );
 				d_pthread_mutex_unlock(pWtp->pmutUsr);
 				dbgoprint((obj_t*) pThis, "terminating worker terminateRet=%d, bInactivityTOOccured=%d\n",
 					  terminateRet, bInactivityTOOccured);
 				break;	/* end of loop */
 			}
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 			doIdleProcessing(pThis, pWtp, &bInactivityTOOccured);
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pWtp->pmutUsr->__data.__owner );
 			d_pthread_mutex_unlock(pWtp->pmutUsr);
 			continue; /* request next iteration */
 		}
 
+dbgprintf("---------------- %s:%u %s %lu unlock on %u\n", __FILE__, __LINE__, __FUNCTION__, syscall(SYS_gettid), pWtp->pmutUsr->__data.__owner );
 		d_pthread_mutex_unlock(pWtp->pmutUsr);
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 		bInactivityTOOccured = 0; /* reset for next run */
 	}
+dbgprintf("---------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 
 	/* indicate termination */
 	pthread_cleanup_pop(0); /* remove cleanup handler */

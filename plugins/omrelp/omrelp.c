@@ -120,6 +120,7 @@ static rsRetVal doConnect(instanceData *pData)
 {
 	DEFiRet;
 
+dbgprintf(" ------------------------- %s:%u %s\n", __FILE__, __LINE__, __FUNCTION__);
 	if(pData->bInitialConnect) {
 		iRet = relpCltConnect(pData->pRelpClt, glbl.GetDefPFFamily(), (uchar*) pData->port, (uchar*) pData->f_hname);
 		if(iRet == RELP_RET_OK)
