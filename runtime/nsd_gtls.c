@@ -257,8 +257,8 @@ gtlsClientCertCallback(gnutls_session session,
 static rsRetVal
 gtlsGetCertInfo(nsd_gtls_t *pThis, cstr_t **ppStr)
 {
-	char dn[128];
-	uchar lnBuf[256];
+	char dn[256];
+	uchar lnBuf[512];
 	size_t size;
 	unsigned int algo, bits;
 	time_t expiration_time, activation_time;
