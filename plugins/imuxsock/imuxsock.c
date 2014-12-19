@@ -575,9 +575,12 @@ SubmitMsg(uchar *pRcv, int lenRcv, lstn_t *pLstn, struct ucred *cred)
 		 * datestamp or not .. and advance the parse pointer accordingly.
 		 */
 		struct syslogTime dummy;
-		datetime.ParseTIMESTAMP3164(&dummy, &parse, &lenMsg);
+		if (datetime.ParseTIMESTAMP3339(&dummy, &parse, &lenMsg) != RS_RET_OK) {
+			datetime.ParseTIMESTAMP3164(&dummy, &parse, &lenMsg);
+		}
 	} else {
-		if(datetime.ParseTIMESTAMP3164(&(pMsg->tTIMESTAMP), &parse, &lenMsg) != RS_RET_OK) {
+		if(datetime.ParseTIMESTAMP3339(&(pMsg->tTIMESTAMP), &parse, &lenMsg) != RS_RET_OK &&
+		   datetime.ParseTIMESTAMP3164(&(pMsg->tTIMESTAMP), &parse, &lenMsg) != RS_RET_OK) {
 			DBGPRINTF("we have a problem, invalid timestamp in msg!\n");
 		}
 	}
